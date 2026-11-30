@@ -1,27 +1,26 @@
-pipeline{
+pipeline {
     agent any
 
-    environment{
-        DOCKER_IMAGE = "kubesharan/multi-stage-docker"
+    environment {
+        DOCKER_IMAGE = "kubesharan/multi-stage-docker-private"
         DOCKER_TAG = "latest"
     }
 
-    stages{
+    stages {
 
-        stage('Build Docker Image'){
-            steps{
-                echo ' Building Multi-Stage Docker Image'
+        stage('Build Docker Image') {
+            steps {
+                echo 'Building Multi-Stage Docker Image'
 
                 sh '''
                     docker build -t ${DOCKER_IMAGE}:${DOCKER_TAG} .
                 '''
-
             }
         }
 
-        stage('Test Docker Image'){
-            steps{
-                echo ' Testing Docker Image'
+        stage('Test Docker Image') {
+            steps {
+                echo 'Testing Docker Image'
 
                 sh '''
                     docker run --rm ${DOCKER_IMAGE}:${DOCKER_TAG}
@@ -37,8 +36,9 @@ pipeline{
                     passwordVariable: 'DOCKER_PASS'
                 )]) {
                     sh '''
+                        set +x
                         echo "$DOCKER_PASS" | docker login \
-                        -u "$DOCKER_USER" --password-stdin
+                            -u "$DOCKER_USER" --password-stdin
                     '''
                 }
             }
@@ -51,18 +51,17 @@ pipeline{
                 '''
             }
         }
-        
+
         stage('Docker Cleanup') {
-        steps {
-            echo 'Cleaning unused Docker images and build cache'
+            steps {
+                echo 'Cleaning unused Docker images and build cache'
 
-            sh '''
-                docker image prune -f
-                docker builder prune -f
-            '''
+                sh '''
+                    docker image prune -f
+                    docker builder prune -f
+                '''
+            }
         }
-    }
-
     }
 
     post {
@@ -70,6 +69,5 @@ pipeline{
             sh 'docker logout || true'
             echo 'Pipeline completed'
         }
-
     }
 }
