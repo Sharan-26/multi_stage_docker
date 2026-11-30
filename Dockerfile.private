@@ -1,0 +1,5 @@
+FROM kubesharan/multi-stage-docker-private:latest
+
+WORKDIR /app
+
+CMD ["cat","message.txt"]
