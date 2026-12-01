@@ -1,9 +1,13 @@
 pipeline {
+
     agent any
 
     environment {
         DOCKER_IMAGE = "kubesharan/multi-stage-docker-private"
         DOCKER_TAG = "latest"
+
+        AWS_REGION = "ap-south-1"
+        AWS_SECRET_ID = "dockerhub/credentials"
     }
 
     stages {
@@ -28,24 +32,40 @@ pipeline {
             }
         }
 
-        stage('Docker Login') {
+        stage('AWS Secrets Manager - Docker Login') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-creds',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh '''
-                        set +x
-                        echo "$DOCKER_PASS" | docker login \
-                            -u "$DOCKER_USER" --password-stdin
-                    '''
-                }
+                echo 'Retrieving Docker Hub credentials from AWS Secrets Manager'
+
+                sh '''
+                    set +x
+
+                    SECRET_JSON=$(aws secretsmanager get-secret-value \
+                        --secret-id "$AWS_SECRET_ID" \
+                        --region "$AWS_REGION" \
+                        --query SecretString \
+                        --output text)
+
+                    DOCKER_USER=$(echo "$SECRET_JSON" | jq -r '.username')
+                    DOCKER_PASS=$(echo "$SECRET_JSON" | jq -r '.password')
+
+                    if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_PASS" ] || \
+                       [ "$DOCKER_USER" = "null" ] || [ "$DOCKER_PASS" = "null" ]; then
+                        echo "Docker Hub credentials are missing from AWS Secrets Manager"
+                        exit 1
+                    fi
+
+                    printf '%s' "$DOCKER_PASS" | docker login \
+                        -u "$DOCKER_USER" --password-stdin
+
+                    unset SECRET_JSON DOCKER_USER DOCKER_PASS
+                '''
             }
         }
 
         stage('Push to Docker Hub') {
             steps {
+                echo 'Pushing image to private Docker Hub repository'
+
                 sh '''
                     docker push ${DOCKER_IMAGE}:${DOCKER_TAG}
                 '''
@@ -71,3 +91,4 @@ pipeline {
         }
     }
 }
+
